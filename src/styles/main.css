@@ -21,6 +21,8 @@ button{font:inherit;color:inherit}
 .cd:focus-visible .f{outline:3px solid var(--ink);outline-offset:3px}
 header{position:fixed;left:clamp(20px,4vw,56px);top:calc(clamp(18px,3vh,36px) + env(safe-area-inset-top,0px));z-index:5;font:italic 400 24px "Instrument Serif",Georgia,serif}
 header span{font:400 14px "Instrument Sans",system-ui,sans-serif;color:var(--mute);margin-left:10px}
+header .lnk{margin-left:14px;padding:0;font:400 13px "Instrument Sans",system-ui,sans-serif;color:var(--mute);text-decoration:underline;text-underline-offset:3px;vertical-align:middle}
+header .lnk:hover{color:var(--ink)}
 .info{position:fixed;left:clamp(20px,4vw,56px);bottom:calc(clamp(20px,4vh,48px) + env(safe-area-inset-bottom,0px));width:min(420px,calc(100vw - 40px));z-index:5;pointer-events:none}
 .info>*{pointer-events:auto}
 h1{margin:0 0 6px;font:400 clamp(46px,9vw,108px)/.9 "Instrument Serif",Georgia,serif;letter-spacing:-.015em;overflow-wrap:anywhere}

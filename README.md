@@ -188,27 +188,33 @@ git push -u origin main
 
 ## ☑ Checklist antes de lanzar
 
-Nada de esto está hecho todavía y **sin ello no se puede vender de verdad**:
-
-- [ ] **Audio real**: sube MP3 de 30 s a `public/audio/` y rellena el campo `audio`
-      en `seed.js`. Hoy los 6 primeros beats apuntan a ficheros que **no existen**.
-- [ ] **Portadas reales**: `public/covers/beat-001.jpg` … Si faltan se dibuja un
-      cover provisional con canvas (funciona, pero no es tu arte).
-- [ ] **`DEMO=false`** en `src/audio/engine.js:5`. Mientras esté en `true`, si el
-      MP3 no existe el sitio **sintetiza un tono de prueba** en vez de fallar.
-      *Dejalo en `true` solo mientras no haya audio real.*
-- [ ] **URLs de Payhip reales** en `seed.js`. Las actuales son `payhip.com/b/DEMO1`
-      (falsas) y `ECLIPSE` tiene `buyUrl:null` → muestra *COMING SOON*.
-- [ ] **Tu nombre artístico**: el sitio dice literalmente *"Producer Name"* en el
-      `<title>`, en la meta description y en `dataAdapter.js` (defaults de ajustes).
-- [ ] **`og:image` + `canonical` + `og:url`**: añadirlos cuando exista el dominio
-      (toman una URL absoluta). Ya están `og:title/description/site_name/locale`
-      y las tarjetas de Twitter.
-- [ ] **Compra de prueba real** de principio a fin con tarjeta.
-- [ ] Páginas legales: términos, privacidad, reembolsos, acuerdo de licencia.
+- [x] **Audio real**: los 7 MP3 de preview (30 s) están en `public/audio/` y
+      `seed.js` apunta a ellos. Se generaron desde los masters con
+      `node scripts/make-previews.mjs <manifest.json> public/audio` (corte exacto
+      en frontera de frame, sin instalar nada) — los masters **no** están en el repo.
+      **`DEMO=false`** en `src/audio/engine.js:5`: si falta un fichero el panel
+      dice *PREVIEW UNAVAILABLE* en vez de sintetizar un tono.
+- [x] **Portadas reales**: `public/covers/beat-001.jpg` … `beat-007.jpg` están y
+      coinciden con `seed.js` (verificado: 0 problemas de cover).
+- [x] **URLs de Payhip reales** en `seed.js` — las 7 apuntan a `payhip.com/buy?…`
+      reales; ninguna queda en `DEMO` ni en `null`.
+      ⚠ El orden de las variantes se reasignó el 2026-12-17 (lista del usuario):
+      **confirmar con la compra de prueba** que cada BUY abre el beat correcto.
+- [x] **Tu nombre artístico**: el sitio dice **Zeven** en el `<title>`, en la meta
+      description, en `og:title` y en `dataAdapter.js` (`DEFAULTS.producer`).
+- [x] **`og:image` + `canonical` + `og:url`**: añadidos en `index.html` apuntando a
+      `https://casino-eight-sepia.vercel.app/` y a `covers/beat-001.jpg`
+      (más `twitter:image` y `twitter:card=summary_large_image`).
+- [ ] **Compra de prueba real** de principio a fin con tarjeta en Payhip.
+- [x] **Páginas legales**: `public/legal.html` con términos, privacidad, reembolsos
+      y acuerdo de licencia, enlazado desde la cabecera de la tienda, con
+      `7evenoffline@gmail.com` como contacto. Pendiente: revisión legal.
 - [x] **Enlace Admin**: oculto en la cabecera **y** bloqueado en producción
       (`#/admin` redirige a la tienda en cualquier dominio que no sea
       `localhost`). Uso real: `npm run dev` → `localhost:5173/#/admin`.
+
+> **`npm run check`** valida el catálogo: cover, audio, `buyUrl` https y precio de
+> cada beat, y avisa si `DEMO` sigue en `true`. Sale con código 1 si falta material.
 
 ## Estado
 
@@ -223,11 +229,15 @@ Nada de esto está hecho todavía y **sin ello no se puede vender de verdad**:
 - **🟢 DESPLEGADO EN PRODUCCIÓN**: https://casino-eight-sepia.vercel.app
   — proyecto Vercel `casino`, rama `main`, build `npm run build` → `dist/`.
   Verificado en vivo: `lang="en"`, 11 CDs, panel, botón BUY activo, 0 errores JS.
-  (Los 404 de `/covers/beat-00X.jpg` son esperados: `public/covers/` está vacío
-  y la ruta ya apunta correctamente — en cuanto se suban las imágenes se ven.)
+  Los covers ya **no** dan 404: `public/covers/beat-001.jpg` … `beat-007.jpg`
+  están en el repo y se sirven en `/covers/`.
 - **Fase A COMPLETADA**: `index.html` en inglés (`lang="en"`), metadatos sociales
   (OG + Twitter), enlace Admin oculto, estructura `public/covers` + `public/audio`,
   `vercel.json` configurado y documentación de despliegue. `npm run build` pasa.
+- **Checklist de lanzamiento actualizado**: audio real (7 previews de 30 s),
+  portadas, `DEMO=false`, URLs de Payhip, nombre artístico (Zeven),
+  `og:image`/`canonical`/`og:url` y la página legal `/legal.html` están hechos.
+  Sigue pendiente solo la **compra de prueba** en Payhip.
 - Step 1 COMPLETADO: `npm install`, `npm run build` y `npm run dev` funcionan.
 - Step 2 COMPLETADO: acceso a datos aislado tras `dataAdapter` → `localAdapter`.
   Interfaz: `getBeats · getBeat · getPublishedBeats · createBeat · updateBeat ·
@@ -235,8 +245,8 @@ Nada de esto está hecho todavía y **sin ello no se puede vender de verdad**:
   getSettings · updateSettings · getMedia · saveMedia · deleteMedia`.
 - Datos locales intactos: localStorage, IndexedDB, SEED y DEMO siguen activos.
   Las claves `shop:products` y `shop:settings` no cambiaron: los datos existentes se conservan.
-- **Pendiente para vender**: ver *Checklist antes de lanzar* (audio real, portadas,
-  `DEMO=false`, URLs de Payhip y nombre artístico).
+- **Pendiente para vender**: ver *Checklist antes de lanzar* — solo queda la
+  **compra de prueba** en Payhip (y la revisión legal de `/legal.html`).
 - Supabase NO conectado. Para conectarlo: crear `supabaseAdapter.js` con la misma
   interfaz que `localAdapter.js` y cambiar el import en `dataAdapter.js`.
   **Pendiente:** el adapter es síncrono para beats/ajustes (localStorage) y Supabase es

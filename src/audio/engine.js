@@ -2,7 +2,7 @@ import { dataAdapter } from "../services/dataAdapter.js";
 
 /* ===== AUDIO: un solo <audio> para toda la tienda, creado al primer uso (nada se carga al abrir la página) =====
    El motor es genérico: lee previewStart / previewDuration / audio del beat, nunca de un beat concreto. */
-const DEMO=true; // true: si el archivo de audio no existe, se sintetiza un beat de prueba. Ponlo en false con audios reales.
+const DEMO=false; // true: si el archivo de audio no existe, se sintetiza un beat de prueba. Ponlo en false con audios reales.
 const Engine=(()=>{
   let a,b=null,st="idle",start=0,dur=30,tok=0,fb=false,raf=0,vol=.8;const subs=[],cache=new Map();
   const emit=()=>subs.forEach(f=>f()),set=s=>{st=s;emit()},clamp=(v,l,h)=>Math.max(l,Math.min(h,v));
