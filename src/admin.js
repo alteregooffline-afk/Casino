@@ -2,6 +2,7 @@
 import { $, fmt, fmtPrice, safeUrl, up, slugify } from "./lib/utils.js";
 import { art } from "./lib/art.js";
 import { dataAdapter } from "./services/dataAdapter.js";
+import { SEED } from "./data/seed.js";
 import { Engine } from "./audio/engine.js";
 import { closePanel } from "./storefront.js";
 
@@ -10,6 +11,7 @@ const ADM=$("#adm"),AM=$("#am"),esc=v=>String(v??"").replace(/[&<>"']/g,c=>"&#"+
 const NOTES=["C","C#","D","Eb","E","F","F#","G","Ab","A","Bb","B"],GENRES=["Trap","Hip-Hop","R&B","Drill","Boom Bap","Pop","Soul","Afro","Electronic","Ambient","Hyperpop","Lo-fi","Experimental","Other"],MOODS=["Dark","Atmospheric","Aggressive","Melodic","Chill","Energetic","Cinematic","Emotional","Experimental"],CUR=["USD","EUR","GBP"],LIC=["Basic Lease","Premium Lease","Unlimited","Exclusive"];
 const EMPTY='<div class="em"><b>NO BEATS YET</b><span>Create your first beat.</span><a class="ab" href="#/admin/beats/new">+ ADD BEAT</a></div>';
 const toast=m=>{const t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove("on"),2200)};
+addEventListener("shop:sync",e=>{if(!e.detail.ok)toast((e.detail.error&&e.detail.error.message)||"Could not save to the cloud. Check your connection and try again.")});
 const dlg=$("#dlg");
 const ask=(t,body,ok)=>new Promise(r=>{dlg.innerHTML=`<form method="dialog"><h3>${esc(t)}</h3><div>${body}</div><div class="ac"><button value="no">${ok?"Cancel":"Close"}</button>${ok?`<button value="yes" class="dg">${ok}</button>`:""}</div></form>`;dlg.returnValue="";dlg.onclose=()=>r(dlg.returnValue==="yes");dlg.showModal()});
 const list_=a=>`<ul>${a.map(m=>`<li>${esc(m)}</li>`).join("")}</ul>`;
@@ -26,13 +28,43 @@ function problems(p,full,audioDur){
     if(!(p.price>0))e.push("Price is required.");if(!p.currency)e.push("Currency is required.");if(!p.buyUrl)e.push("Payhip URL is missing.")}
   return e}
 let dirty=false,aud=null;dataAdapter.subscribe(()=>dirty=true);
-/* El admin solo existe en local: la web desplegada no lo sirve.
-   En producción los datos del admin vivirían en el localStorage del visitante
-   (no publicarían nada), así que se redirige a la tienda. */
+/* ===== Acceso al admin =====
+   · Con claves de Supabase en .env el admin está disponible en CUALQUIER dispositivo
+     (el celular incluido) y pide login: el usuario tiene que estar autenticado Y
+     aparecer en public.admins — RLS lo exige, el formulario no sirve de nada.
+   · Sin claves se comporta como siempre: solo localhost, datos en ese navegador. */
 const LOCAL_ADM=["localhost","127.0.0.1","[::1]"].includes(location.hostname);
-function route(){
+const REMOTE=dataAdapter.isRemote();
+let AUTH=null;const auth=()=>AUTH||(AUTH=import("./services/authService.js"));   // supabase-js solo si hay claves
+let adminOK=null,loaded=false;   // adminOK: resultado cacheado de is_admin · loaded: lista completa ya cargada
+const isAdmin=async()=>{if(adminOK!==null)return adminOK;
+  try{const a=await auth();adminOK=!!(await a.getCurrentUser())&&await a.isAdmin()}catch(e){adminOK=false}
+  return adminOK};
+
+function login(err){
+  ADM.hidden=false;
+  AM.innerHTML=`<h2>Producer admin</h2><p style="opacity:.75;max-width:46ch">Sign in to manage the catalog from any device. Anything you publish here appears on the public store right away.</p>
+<form id="lg" class="fw" style="display:grid;max-width:380px;gap:12px">
+<label>Email<input name="e" type="email" autocomplete="username" required></label>
+<label>Password<input name="p" type="password" autocomplete="current-password" required></label>
+${err?`<div role="alert"><b>${esc(err)}</b></div>`:""}
+<button type="submit">Sign in</button></form>
+<p style="opacity:.7;font-size:13px">Just looking? <a href="#/">Back to the store</a></p>`;
+  AM.querySelector("#lg").onsubmit=async ev=>{
+    ev.preventDefault();const f=new FormData(ev.target),btn=ev.target.querySelector("button");
+    btn.disabled=true;btn.textContent="Signing in…";
+    try{const a=await auth();await a.signIn(f.get("e"),f.get("p"));
+        adminOK=true;await dataAdapter.refresh(true);loaded=true;toast("Signed in");route()}
+    catch(e){btn.disabled=false;btn.textContent="Sign in";login((e&&e.message)||"Could not sign in.")}};
+}
+
+async function route(){
   const parts=location.hash.replace(/^#\/?/,"").split("/"),isA=parts[0]==="admin";
-  if(isA&&!LOCAL_ADM){location.replace("#/");return}
+  if(isA&&!LOCAL_ADM&&!REMOTE){location.replace("#/");return}   // producción sin backend: no hay admin
+  if(isA&&REMOTE){
+    if(!(await isAdmin())){login();return}
+    if(!loaded){await dataAdapter.refresh(true);loaded=true}     // el admin ve todos los estados; el público solo los publicados
+  }
   ADM.hidden=!isA;
   if(isA){closePanel();Engine.release();if(aud)aud.pause();
     ADM.querySelectorAll(".an a").forEach(a=>a.toggleAttribute("aria-current",a.getAttribute("href")===location.hash||(a.getAttribute("href")==="#/admin/beats"&&/beats\/.+edit/.test(location.hash))));
@@ -40,9 +72,16 @@ function route(){
     if(v==="beats"&&parts[2]==="new")form(null);else if(v==="beats"&&parts[3]==="edit")form(parts[2]);else if(v==="beats")list();else if(v==="settings")settings();else dash()}
   else if(dirty)location.reload()}
 addEventListener("hashchange",route);
+
+/* Cerrar sesión (solo con backend). replaceState para no disparar hashchange
+   mientras el formulario de acceso sigue en pantalla. */
+if(REMOTE){const a=document.createElement("a");a.href="#/";a.id="so";a.textContent="Sign out";
+  a.onclick=async e=>{e.preventDefault();try{const s=await auth();await s.signOut()}catch(_){}
+    adminOK=null;loaded=false;history.replaceState(null,"","#/");login()};
+  ADM.querySelector(".an").appendChild(a)}
 function dash(){
   const L=dataAdapter.getBeats(),c=s=>L.filter(p=>p.status===s).length;
-  AM.innerHTML=`<h2>Producer dashboard</h2><div class="st">${[["Beats",L.length],["Published",c("published")],["Drafts",c("draft")],["Hidden",c("hidden")]].map(([a,b])=>`<div><b>${b}</b><span>${a}</span></div>`).join("")}</div><a class="ab" href="#/admin/beats/new">+ ADD NEW BEAT</a><div class="ac" style="margin-top:10px;align-items:center;flex-wrap:wrap"><button class="ab" id="xp" type="button">Export to project…</button><small style="opacity:.75">Writes src/data/seed.js and the media files into public/</small></div><h3>Recent beats</h3>${L.length?`<ul class="rc">${[...L].sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)).slice(0,5).map(p=>`<li><a href="#/admin/beats/${p.id}/edit">${esc(p.title)}</a><i class="pill ${p.status}">${p.status}</i></li>`).join("")}</ul>`:EMPTY}`}
+  AM.innerHTML=`<h2>Producer dashboard</h2><div class="st">${[["Beats",L.length],["Published",c("published")],["Drafts",c("draft")],["Hidden",c("hidden")]].map(([a,b])=>`<div><b>${b}</b><span>${a}</span></div>`).join("")}</div><a class="ab" href="#/admin/beats/new">+ ADD NEW BEAT</a><div class="ac" style="margin-top:10px;align-items:center;flex-wrap:wrap"><button class="ab" id="xp" type="button">Export to project…</button><small style="opacity:.75">Writes src/data/seed.js and the media files into public/</small></div>${REMOTE&&L.length===0?`<div class="ac" style="margin-top:10px;align-items:center;flex-wrap:wrap"><button class="ab" id="imp" type="button">Import catalog from seed.js</button><small style="opacity:.75">Creates the ${SEED.length} beats of src/data/seed.js in the cloud</small></div>`:""}<h3>Recent beats</h3>${L.length?`<ul class="rc">${[...L].sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)).slice(0,5).map(p=>`<li><a href="#/admin/beats/${p.id}/edit">${esc(p.title)}</a><i class="pill ${p.status}">${p.status}</i></li>`).join("")}</ul>`:EMPTY}`}
 const Q={q:"",st:"all",sort:"new"},SORTS={new:["Newest",(a,b)=>b.createdAt.localeCompare(a.createdAt)],old:["Oldest",(a,b)=>a.createdAt.localeCompare(b.createdAt)],az:["Title A-Z",(a,b)=>a.title.localeCompare(b.title)],za:["Title Z-A",(a,b)=>b.title.localeCompare(a.title)],lo:["Price low-high",(a,b)=>a.price-b.price],hi:["Price high-low",(a,b)=>b.price-a.price],bpm:["BPM",(a,b)=>a.bpm-b.bpm]};
 function list(){
   AM.innerHTML=`<h2>Beats</h2><div class="tb"><input id="q" type="search" placeholder="Search title, ID, genre, key, BPM…" aria-label="Search beats" value="${esc(Q.q)}"><select id="fs" aria-label="Filter by status">${["all","published","draft","hidden"].map(s=>`<option${s===Q.st?" selected":""}>${s}</option>`).join("")}</select><select id="so" aria-label="Sort">${Object.entries(SORTS).map(([k,v])=>`<option value="${k}"${k===Q.sort?" selected":""}>${v[0]}</option>`).join("")}</select><a class="ab" href="#/admin/beats/new">+ ADD BEAT</a></div><div id="rows"></div>`;
@@ -52,7 +91,7 @@ function rows(){
   const t=Q.q.trim().toLowerCase(),all=dataAdapter.getBeats();
   const L=all.filter(p=>(Q.st==="all"||p.status===Q.st)&&(!t||[p.title,p.id,p.genre,p.key,p.bpm].join(" ").toLowerCase().includes(t))).sort(SORTS[Q.sort][1]);
   $("#rows").innerHTML=L.length?L.map(row).join(""):all.length?'<p class="em">No beats match your search.</p>':EMPTY;
-  AM.querySelectorAll("img[data-cv]").forEach(async i=>{const id=i.closest("[data-id]").dataset.id;i.onerror=()=>{i.onerror=null;i.src=art({title:"",id},parseInt(id.slice(5)))};i.src=(await dataAdapter.getMedia(i.dataset.cv)).url||"covers/none.jpg"})}
+  AM.querySelectorAll("img[data-cv]").forEach(async i=>{const id=i.closest("[data-id]").dataset.id;i.onerror=()=>{i.onerror=null;const k=dataAdapter.getBeats().findIndex(x=>x.id===id);i.src=art({title:"",id},k<0?0:k)};i.src=(await dataAdapter.getMedia(i.dataset.cv)).url||"covers/none.jpg"})}
 /* ===== Exportar el catálogo al proyecto =====
    Escribe src/data/seed.js y mueve los blobs de cover/audio de IndexedDB a
    public/ — porque un ref "media:" solo existe en TU navegador: el visitante
@@ -104,6 +143,9 @@ export { SEED };
 }
 AM.addEventListener("click",async e=>{
   if(e.target.closest("#xp")){exportProject();return}
+  if(e.target.closest("#imp")){const b=e.target.closest("#imp");b.disabled=true;b.textContent="Importing…";
+    try{const n=await dataAdapter.importSeed();toast(`Imported ${n} beats`);dash()}
+    catch(err){toast((err&&err.message)||"Import failed");b.disabled=false;b.textContent="Import catalog from seed.js"}return}
   const b=e.target.closest("[data-a]"),row=b&&b.closest("[data-id]"),p=row&&dataAdapter.getBeat(row.dataset.id);if(!p)return;const a=b.dataset.a;
   if(a==="dup"){const n=dataAdapter.createBeat({...p,title:p.title+" COPY",slug:dataAdapter.uniqueSlug(p.slug+"-copy"),status:"draft"});toast("Duplicated");location.hash="#/admin/beats/"+n.id+"/edit"}
   else if(a==="unpub"){dataAdapter.unpublishBeat(p.id);toast("Unpublished");rows()}

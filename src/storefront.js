@@ -126,7 +126,9 @@ const MSG={idle:"Press play to listen",loading:"LOADING PREVIEW…",ready:"Ready
 let lastTx="",lastSt="";
 function playPause(){if(!open)return;Engine.beat===beats[cur]?Engine.toggle():Engine.load(beats[cur])}
 function ui(){
-  const b=beats[cur],mine=open&&Engine.beat===b,s=mine?Engine.state:"idle";
+  const b=beats[cur];
+  if(!b){lastTx="";lastSt="";return}   // catalogo vacio todavia (modo nube sin beats): nada que pintar
+  const mine=open&&Engine.beat===b,s=mine?Engine.state:"idle";
   const d=mine?Engine.dur:(+b.previewDuration||30),e=mine?Engine.elapsed():0,tx=fmt(e)+" / "+fmt(d);
   if(tx!==lastTx){lastTx=tx;$tm.textContent=tx;$wf.setAttribute("aria-valuenow",Math.floor(e));$wf.setAttribute("aria-valuemax",d)}
   $wf.style.setProperty("--p",(e/d*100).toFixed(2));

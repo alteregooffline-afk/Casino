@@ -186,6 +186,42 @@ git push -u origin main
 
 > Vercel detecta Vite solo. Si prefieres la CLI: `npm i -g vercel` y `vercel`.
 
+## ☁️ Catálogo en la nube (Supabase) — admin desde cualquier dispositivo
+
+**El problema que resuelve:** sin backend, el admin solo escribe en el navegador donde
+se abre (localStorage + IndexedDB), así que un cambio hecho en la laptop no se ve en el
+link público ni en el móvil. Con Supabase el catálogo vive en una tabla y todos los
+dispositivos leen lo mismo.
+
+| Modo | Cómo se activa | Dónde viven los datos |
+|---|---|---|
+| **Local** (por defecto) | no hay `.env` | localStorage/IndexedDB de ese navegador |
+| **Nube** | `.env` con `VITE_SUPABASE_URL` + `VITE_SUPABASE_ANON_KEY` | tabla `beats` + buckets `covers`/`audio` de Supabase |
+
+- La tienda pública lee el catálogo al cargar y **se actualiza sola** al volver a la
+  pestaña: si publicaste algo desde otro dispositivo, recarga y lo muestra.
+- `#/admin` deja de estar bloqueado en producción y **pide login** (email + contraseña).
+  RLS exige además estar en la tabla `admins`: autenticarse no basta.
+- `supabase-js` solo entra en el bundle cuando hay claves (import dinámico): en modo
+  local la web sigue pesando lo mismo de siempre.
+- Los ajustes del admin (nombre, moneda, duración por defecto) se quedan en el navegador:
+  no hay tabla para ellos en el esquema.
+
+**Paso a paso completo en [`SUPABASE-SETUP.md`](./SUPABASE-SETUP.md)** (crear proyecto →
+ejecutar la migración → crear el usuario admin → claves). Resumen:
+
+1. supabase.com → proyecto nuevo → **Project Settings → API**: copia *Project URL* y *anon public*.
+2. **SQL Editor** → pega y ejecuta `supabase/migrations/20260101000000_init_store.sql`
+   (crea `beats`, `beat_licenses`, `admins`, RLS y los buckets `covers`/`audio`).
+3. **Authentication → Sign In / Providers → Email**: desactiva *Allow new users to sign up*.
+   **Users → Add user** (marca *Auto Confirm*) y conviértelo en admin con el `insert into public.admins` del SETUP.
+4. `cp .env.example .env` y rellena las dos claves (`.env` está en `.gitignore`).
+5. **Vercel → Settings → Environment Variables**: añade las mismas dos variables
+   (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`) y redeploya — sin esto la web
+   publicada seguiría en modo local.
+6. Abre `https://casino-eight-sepia.vercel.app/#/admin`, entra con tu usuario y pulsa
+   **Import catalog from seed.js** para pasar los 7 beats a la nube.
+
 ## ☑ Checklist antes de lanzar
 
 - [x] **Audio real**: los 7 MP3 de preview (30 s) están en `public/audio/` y
